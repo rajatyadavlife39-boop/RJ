@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Entity validators
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.preferredLanguage is string &&
+        data.preferredLanguage in ['AUTO', 'HINDI', 'HINGLISH', 'ENGLISH'] &&
+        data.voiceEnabled is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidMemoryItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.category is string &&
+        data.category in ['NAME', 'LANGUAGE', 'HABIT', 'PREFERENCE', 'CONTACT_ALIAS', 'OTHER'] &&
+        data.key is string && data.key.size() >= 1 && data.key.size() <= 80 &&
+        data.value is string && data.value.size() >= 1 && data.value.size() <= 400 &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidReminderItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+        (!('dueText' in data) || (data.dueText is string && data.dueText.size() <= 100)) &&
+        (!('dueEpochMs' in data) || (data.dueEpochMs is int && data.dueEpochMs >= 0)) &&
+        data.completed is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.role is string && data.role in ['USER', 'ASSISTANT'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+        (!('language' in data) || (data.language is string && data.language.size() <= 20)) &&
+        (!('actionSummary' in data) || (data.actionSummary is string && data.actionSummary.size() <= 300)) &&
+        (!('attachmentLabel' in data) || (data.attachmentLabel is string && data.attachmentLabel.size() <= 160)) &&
+        (!('attachmentType' in data) || (data.attachmentType is string && data.attachmentType in ['IMAGE', 'PDF', 'TEXT', 'NONE'])) &&
+        (!('sourceTitle' in data) || (data.sourceTitle is string && data.sourceTitle.size() <= 200)) &&
+        (!('sourceUrls' in data) || (
+          data.sourceUrls is list &&
+          data.sourceUrls.size() <= 8 &&
+          (data.sourceUrls.size() == 0 || data.sourceUrls[0] is string)
+        )) &&
+        data.safetyFlag is bool &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    // User profile document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'voiceEnabled', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'preferredLanguage', 'voiceEnabled', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'voiceEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Remembered user preferences & habits ("Yaaddasht")
+      match /memories/{memoryId} {
+        allow get: if isOwner(userId) && isValidId(memoryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          incoming().keys().hasAll(['userId', 'category', 'key', 'value', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'key', 'value', 'createdAt', 'updatedAt']) &&
+          isValidMemoryItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(memoryId) &&
+          isValidMemoryItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'key', 'value', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(memoryId);
+      }
+
+      // Tasks & reminders
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(reminderId) &&
+          incoming().keys().hasAll(['userId', 'title', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'details', 'dueText', 'dueEpochMs', 'completed', 'createdAt', 'updatedAt']) &&
+          isValidReminderItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(reminderId) &&
+          isValidReminderItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'dueText', 'dueEpochMs', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      // Conversation history
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'role', 'text', 'safetyFlag', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'role', 'text', 'language', 'actionSummary', 'attachmentLabel', 'attachmentType', 'sourceTitle', 'sourceUrls', 'safetyFlag', 'createdAt']) &&
+          isValidChatMessage(incoming(), userId);
+
+        // Chat messages are immutable once persisted
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

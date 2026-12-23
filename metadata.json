@@ -1,0 +1,6 @@
+{
+  "name": "RJ Assistant",
+  "description": "Personal Hindi, Hinglish, and English voice AI assistant for phone actions, web Q&A, file analysis, reminders, and memory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

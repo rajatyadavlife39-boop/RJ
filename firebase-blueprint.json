@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Personal settings and preferences for an RJ Assistant user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated user ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's preferred name."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["AUTO", "HINDI", "HINGLISH", "ENGLISH"],
+          "description": "Preferred reply language mode."
+        },
+        "voiceEnabled": {
+          "type": "boolean",
+          "description": "Whether spoken TTS replies play automatically."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "voiceEnabled", "createdAt", "updatedAt"]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "A user preference, name, habit, or contact alias remembered by RJ Assistant.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user ID."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["NAME", "LANGUAGE", "HABIT", "PREFERENCE", "CONTACT_ALIAS", "OTHER"],
+          "description": "Category of remembered fact."
+        },
+        "key": {
+          "type": "string",
+          "description": "Short label for the memory."
+        },
+        "value": {
+          "type": "string",
+          "description": "Remembered preference or detail."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "category", "key", "value", "createdAt", "updatedAt"]
+    },
+    "ReminderItem": {
+      "title": "ReminderItem",
+      "description": "A task or reminder saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user ID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short reminder title."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional reminder details."
+        },
+        "dueText": {
+          "type": "string",
+          "description": "Optional human-readable due time text."
+        },
+        "dueEpochMs": {
+          "type": "integer",
+          "description": "Optional scheduled timestamp in epoch milliseconds."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the reminder is completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "completed", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A persisted user or RJ Assistant conversation message.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user ID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "ASSISTANT"],
+          "description": "Speaker role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content."
+        },
+        "language": {
+          "type": "string",
+          "description": "Detected or reply language tag."
+        },
+        "actionSummary": {
+          "type": "string",
+          "description": "Optional one-line action result summary."
+        },
+        "attachmentLabel": {
+          "type": "string",
+          "description": "Optional attached file or photo label."
+        },
+        "attachmentType": {
+          "type": "string",
+          "enum": ["IMAGE", "PDF", "TEXT", "NONE"],
+          "description": "Optional attachment type."
+        },
+        "sourceTitle": {
+          "type": "string",
+          "description": "Optional primary attribution source label."
+        },
+        "sourceUrls": {
+          "type": "array",
+          "description": "Optional list of up to 8 verified web source URLs."
+        },
+        "safetyFlag": {
+          "type": "boolean",
+          "description": "Whether safety redaction or injection protection triggered."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "role", "text", "safetyFlag", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile preferences owned strictly by userId."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "User-owned remembered facts and preferences."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ReminderItem" },
+      "description": "User-owned tasks and reminders."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-owned conversation history with RJ Assistant."
+    }
+  }
+}
